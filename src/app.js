@@ -11,9 +11,6 @@ const COLORS = {
   default: "#666666"
 };
 
-const searchInput = document.getElementById("searchInput");
-const searchButton = document.getElementById("searchButton");
-const quickChips = document.querySelectorAll("[data-alias]");
 const resultsList = document.getElementById("results");
 const resultTemplate = document.getElementById("resultTemplate");
 const routeSummary = document.getElementById("routeSummary");
@@ -22,12 +19,6 @@ const startSelect = document.getElementById("startSelect");
 const endSelect = document.getElementById("endSelect");
 const routeButton = document.getElementById("routeButton");
 const cursorCoords = document.getElementById("cursorCoords");
-const toggleRefs = {
-  buildings: document.getElementById("buildingsToggle"),
-  landmarks: document.getElementById("landmarksToggle"),
-  hostels: document.getElementById("hostelsToggle"),
-  paths: document.getElementById("pathsToggle")
-};
 
 let currentLocation = null;
 let locationMarker;
@@ -41,6 +32,7 @@ let maskLayer;
 let boundaryRings = [];
 let boundaryPolygons = [];
 let locationWarningShown = false;
+let watchId = null;
 
 const layerStore = new Map();
 const featureIndex = [];
@@ -85,16 +77,16 @@ initialize();
 async function initialize() {
   registerServiceWorker();
   initWelcomeModal();
-  wireSearch();
-  wireQuickFilters();
-  wireToggles();
   wireDarkMode();
   wireCursorTracker();
   watchLocation();
+  
+  // Clean up geolocation watcher when page unloads
+  window.addEventListener('beforeunload', stopWatchingLocation);
+  
   try {
     await loadGeoJsonLayers();
     refreshSelectOptions();
-    renderResults(featureIndex.slice(0, 5));
   } catch (error) {
     console.error("Failed to load campus data", error);
     routeSummary.textContent = "Unable to load campus data offline cache yet.";
@@ -178,74 +170,12 @@ function pointInRing(lat, lng, ring) {
   return inside;
 }
 
-function wireQuickFilters() {
-  quickChips.forEach((chip) => {
-    chip.addEventListener("click", () => {
-      searchInput.value = chip.dataset.alias || "";
-      performSearch();
-    });
-  });
-}
-
-function wireSearch() {
-  searchInput.addEventListener("keydown", (event) => {
-    if (event.key === "Enter") {
-      event.preventDefault();
-      performSearch();
-    }
-  });
-  searchButton.addEventListener("click", performSearch);
-}
-
-function performSearch() {
-  const query = searchInput.value.trim().toLowerCase();
-  const matches = query ? featureIndex.filter((place) => matchesQuery(place, query)) : featureIndex.slice(0, 6);
-  if (!matches.length) {
-    routeSummary.textContent = "No matches yet. Try nicknames like LH or Ground.";
-  }
-  renderResults(matches.slice(0, 6));
-}
-
-function matchesQuery(place, query) {
-  return (
-    place.name.toLowerCase().includes(query) ||
-    place.description.toLowerCase().includes(query) ||
-    place.aliases.some((alias) => alias.includes(query))
-  );
-}
-
-function renderResults(list) {
-  resultsList.innerHTML = "";
-  const fragment = document.createDocumentFragment();
-  list.forEach((place) => {
-    const clone = resultTemplate.content.cloneNode(true);
-    clone.querySelector("[data-name]").textContent = place.name;
-    clone.querySelector("[data-type]").textContent = place.typeLabel;
-    clone.querySelector("[data-desc]").textContent = place.description;
-    clone.querySelector("button[data-focus]").addEventListener("click", () => focusOnPlace(place.id));
-    fragment.appendChild(clone);
-  });
-  resultsList.appendChild(fragment);
-}
-
-function wireToggles() {
-  Object.entries(toggleRefs).forEach(([id, input]) => {
-    input.addEventListener("change", () => {
-      const layerGroup = layerStore.get(id);
-      if (!layerGroup) return;
-      if (input.checked) {
-        layerGroup.addTo(map);
-      } else {
-        layerGroup.remove();
-      }
-    });
-  });
-}
-
 async function loadGeoJsonLayers() {
   const response = await fetch(CET_DATA_URL);
   if (!response.ok) throw new Error(`Failed to load ${CET_DATA_URL}`);
   const geojson = await response.json();
+
+  console.log('Total features in GeoJSON:', geojson.features.length);
 
   // Separate features by geometry type. thanks my boi claude for generating this fcukass boring shit
   const pathFeatures = [];
@@ -294,18 +224,22 @@ async function loadGeoJsonLayers() {
       onEachFeature: (feature, layerRef) => {
         const props = feature.properties || {};
         const name = getFeatureName(props);
+        const type = getFeatureType(props);
+        
+        // Always show tooltips and popups for ALL buildings, even unnamed ones
+        const displayName = name || "Unnamed Building";
+        layerRef.bindTooltip(displayName, {
+          permanent: true,
+          direction: 'center',
+          className: 'building-label'
+        });
+        layerRef.bindPopup(`<strong>${displayName}</strong><br><em>${type}</em>`);
+        layerRef.on('click', () => {
+          layerRef.openPopup();
+        });
+        
+        // Register named features for selection
         if (name) {
-          const type = getFeatureType(props);
-          // Add permanent tooltip with building name
-          layerRef.bindTooltip(name, {
-            permanent: true,
-            direction: 'center',
-            className: 'building-label'
-          });
-          layerRef.bindPopup(`<strong>${name}</strong><br><em>${type}</em>`);
-          layerRef.on('click', () => {
-            layerRef.openPopup();
-          });
           registerPlace(feature);
         }
       }
@@ -314,7 +248,7 @@ async function loadGeoJsonLayers() {
     layerStore.set("buildings", polygonLayer);
   }
 
-  // Load points (landmarks, hostels, etc.). Maybe implement lazy loading later but ath pinne
+  // Load points (landmarks, hostels, etc.). Show ALL points without skipping
   if (pointFeatures.length > 0) {
     const pointLayer = L.geoJSON(pointFeatures, {
       pointToLayer: (feature, latlng) => {
@@ -331,8 +265,13 @@ async function loadGeoJsonLayers() {
       onEachFeature: (feature, layerRef) => {
         const props = feature.properties || {};
         const name = getFeatureName(props);
+        
+        // Show popups for ALL points
+        const displayName = name || "Unnamed Location";
+        layerRef.bindPopup(`<strong>${displayName}</strong>`);
+        
+        // Register named features for selection
         if (name) {
-          layerRef.bindPopup(`<strong>${name}</strong>`);
           registerPlace(feature);
         }
       }
@@ -340,6 +279,8 @@ async function loadGeoJsonLayers() {
     pointLayer.addTo(map);
     layerStore.set("landmarks", pointLayer);
   }
+  
+  console.log(`Loaded ${pathFeatures.length} paths, ${polygonFeatures.length} buildings, ${pointFeatures.length} points - ALL features displayed!`);
 }
 
 function getFeatureName(props) {
@@ -673,22 +614,51 @@ function watchLocation() {
     locationStatus.textContent = "GPS not supported on this device.";
     return;
   }
-  navigator.geolocation.watchPosition(
-    (position) => {
-      const { latitude, longitude, accuracy } = position.coords;
-      currentLocation = { lat: latitude, lng: longitude };
-      locationStatus.textContent = `GPS lock ±${Math.round(accuracy)} m`;
-      updateLocationMarker(currentLocation, accuracy);
-    },
-    (error) => {
-      locationStatus.textContent = error.code === error.PERMISSION_DENIED ? "Location blocked. Enable GPS or choose start manually." : "Trying to lock GPS…";
-    },
-    {
-      enableHighAccuracy: true,
-      maximumAge: 5000,
-      timeout: 20000
+
+  const options = {
+    enableHighAccuracy: true,
+    timeout: 10000,
+    maximumAge: 0
+  };
+
+  function success(position) {
+    const coords = position.coords;
+    currentLocation = { 
+      lat: coords.latitude, 
+      lng: coords.longitude 
+    };
+    
+    locationStatus.textContent = `GPS lock ±${Math.round(coords.accuracy)} m`;
+    updateLocationMarker(currentLocation, coords.accuracy);
+  }
+
+  function error(err) {
+    console.warn(`Geolocation error (${err.code}): ${err.message}`);
+    
+    switch(err.code) {
+      case err.PERMISSION_DENIED:
+        locationStatus.textContent = "Location blocked. Enable GPS or choose start manually.";
+        break;
+      case err.POSITION_UNAVAILABLE:
+        locationStatus.textContent = "Location unavailable. Check your GPS settings.";
+        break;
+      case err.TIMEOUT:
+        locationStatus.textContent = "Location request timed out. Retrying...";
+        break;
+      default:
+        locationStatus.textContent = "Trying to lock GPS...";
     }
-  );
+  }
+
+  watchId = navigator.geolocation.watchPosition(success, error, options);
+}
+
+function stopWatchingLocation() {
+  if (watchId !== null) {
+    navigator.geolocation.clearWatch(watchId);
+    watchId = null;
+    console.log('Stopped watching location');
+  }
 }
 
 function updateLocationMarker(latlng, accuracy) {

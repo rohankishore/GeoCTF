@@ -7,7 +7,7 @@
     <meta name="apple-mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-status-bar-style" content="default">
     <meta name="mobile-web-app-capable" content="yes">
-    <title>CET Campus Maps</title>
+    <title>GeoCTF</title>
     <link rel="manifest" href="./manifest.webmanifest">
     <link rel="icon" href="./public/icons/icon-192.png" sizes="192x192">
     <link rel="apple-touch-icon" href="./public/icons/icon-192.png">
@@ -19,24 +19,6 @@
     <noscript>This map requires JavaScript to function.</noscript>
     <div class="app-shell">
       <header class="top-bar" aria-label="Campus search">
-        <button class="icon-button" type="button" aria-label="Open navigation menu">
-          <span class="icon-line"></span>
-          <span class="icon-line"></span>
-          <span class="icon-line"></span>
-        </button>
-        <div class="search-wrapper">
-          <input id="searchInput" type="search" placeholder="Search CET buildings" autocomplete="off" aria-label="Search campus locations">
-          <button id="searchButton" class="icon-button" type="button" aria-label="Search">
-            <svg viewBox="0 0 24 24" aria-hidden="true">
-              <path d="M15.5 14h-.79l-.28-.27a6 6 0 1 0-.7.7l.27.28v.79L20 21.5 21.5 20zm-6 0a4 4 0 1 1 0-8 4 4 0 0 1 0 8z" />
-            </svg>
-          </button>
-        </div>
-        <button class="icon-button" type="button" aria-label="Voice search">
-          <svg viewBox="0 0 24 24" aria-hidden="true">
-            <path d="M12 15a3 3 0 0 0 3-3V6a3 3 0 0 0-6 0v6a3 3 0 0 0 3 3zm5-3a5 5 0 0 1-10 0H5a7 7 0 0 0 6 6.92V21h2v-2.08A7 7 0 0 0 19 12z" />
-          </svg>
-        </button>
         <button id="darkModeToggle" class="icon-button" type="button" aria-label="Toggle dark mode">
           <svg viewBox="0 0 24 24" aria-hidden="true">
             <path d="M12 3v1m0 16v1m9-9h-1M4 12H3m15.364 6.364l-.707-.707M6.343 6.343l-.707-.707m12.728 0l-.707.707M6.343 17.657l-.707.707M16 12a4 4 0 11-8 0 4 4 0 018 0z" stroke="currentColor" stroke-width="2" fill="none" stroke-linecap="round" />
@@ -48,14 +30,6 @@
           </svg>
         </a>
       </header>
-
-      <section class="chip-scroll" aria-label="Quick campus filters">
-        <button class="chip" type="button" data-alias="canteen">Food courts</button>
-        <button class="chip" type="button" data-alias="lab">Labs</button>
-        <button class="chip" type="button" data-alias="lh">Hostels</button>
-        <button class="chip" type="button" data-alias="ground">Ground</button>
-        <button class="chip" type="button" data-alias="exam hall">Exam halls</button>
-      </section>
 
       <main class="map-stage">
         <div id="map" role="application" aria-label="Interactive map of CET campus"></div>
@@ -69,46 +43,12 @@
           <p id="locationStatus">Trying to lock GPS...</p>
         </div>
 
-        <div class="route-form" aria-label="Route planner">
-          <label class="field">
-            <span>From</span>
-            <select id="startSelect"></select>
-          </label>
-          <label class="field">
-            <span>To</span>
-            <select id="endSelect"></select>
-          </label>
-          <button id="routeButton" type="button" class="primary-btn">Start walking</button>
-        </div>
-
-        <p id="routeSummary" class="route-summary">Pick two points inside CET to preview the walking route.</p>
-
-        <div class="toggle-grid" aria-label="Layer visibility toggles">
-          <label class="toggle">
-            <input id="buildingsToggle" type="checkbox" checked>
-            <span>Buildings</span>
-          </label>
-          <label class="toggle">
-            <input id="landmarksToggle" type="checkbox" checked>
-            <span>Landmarks</span>
-          </label>
-          <label class="toggle">
-            <input id="hostelsToggle" type="checkbox" checked>
-            <span>Hostels</span>
-          </label>
-          <label class="toggle">
-            <input id="pathsToggle" type="checkbox" checked>
-            <span>Paths</span>
-          </label>
-        </div>
-
-        <div class="results-header">
-          <div>
-            <h2>Explore places</h2>
-            <p>Tap a result to fly across campus.</p>
-          </div>
-        </div>
-        <div id="results" class="results-list"></div>
+        <button id="myLocationBtn" type="button" class="primary-btn">
+          <svg viewBox="0 0 24 24" width="20" height="20" fill="currentColor" style="margin-right: 8px;">
+            <path d="M12 8c-2.21 0-4 1.79-4 4s1.79 4 4 4 4-1.79 4-4-1.79-4-4-4zm8.94 3A8.994 8.994 0 0 0 13 3.06V1h-2v2.06A8.994 8.994 0 0 0 3.06 11H1v2h2.06A8.994 8.994 0 0 0 11 20.94V23h2v-2.06A8.994 8.994 0 0 0 20.94 13H23v-2h-2.06zM12 19c-3.87 0-7-3.13-7-7s3.13-7 7-7 7 3.13 7 7-3.13 7-7 7z"/>
+          </svg>
+          Go to My Location
+        </button>
       </section>
     </div>
 
@@ -141,16 +81,7 @@
       </div>
     </div>
 
-    <template id="resultTemplate">
-      <article class="result-card">
-        <div class="result-text">
-          <h3 data-name></h3>
-          <p class="result-meta" data-type></p>
-          <p class="result-desc" data-desc></p>
-        </div>
-        <button type="button" class="mini-btn" data-focus>View</button>
-      </article>
-    </template>
+
 
     <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin=""></script>
     <script src="https://unpkg.com/leaflet-rotate@0.2.8/dist/leaflet-rotate.js"></script>
